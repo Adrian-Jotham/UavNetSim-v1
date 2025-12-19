@@ -60,12 +60,18 @@ class Simulator:
             if config.HETEROGENEOUS:
                 speed = random.randint(5, 60)
             else:
-                speed = 10
+                speed = 20 # Faster for the mission
 
-            print('UAV: ', i, ' initial location is at: ', start_position[i], ' speed is: ', speed)
+            coords = list(start_position[i])
+            if i == 9: # The moving drone
+                coords = [10.0, 10.0, 100.0] # Start at edge
+                speed = 50 
+            else:
+                speed = 0 # Static relays don't need speed, but energy model might use it
+                coords = list(start_position[i])
             drone = Drone(env=env,
                           node_id=i,
-                          coords=start_position[i],
+                          coords=coords,
                           speed=speed,
                           inbox=self.channel.create_inbox_for_receiver(i),
                           simulator=self)
@@ -73,7 +79,7 @@ class Simulator:
             self.drones.append(drone)
 
         # scatter_plot_with_spherical_obstacles(self)
-        scatter_plot(self)
+        # scatter_plot(self)
 
         self.env.process(self.show_performance())
         self.env.process(self.show_time())
@@ -88,6 +94,6 @@ class Simulator:
     def show_performance(self):
         yield self.env.timeout(self.total_simulation_time - 1)
 
-        scatter_plot(self)
+        # scatter_plot(self)
 
         self.metrics.print_metrics()

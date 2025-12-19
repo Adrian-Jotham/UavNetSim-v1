@@ -4,10 +4,10 @@ from utils.ieee_802_11 import IeeeStandard
 IEEE_802_11 = IeeeStandard().b_802_11
 
 # --------------------- simulation parameters --------------------- #
-MAP_LENGTH = 600  # m, length of the map
-MAP_WIDTH = 600  # m, width of the map
-MAP_HEIGHT = 100  # m, height of the map
-SIM_TIME = 30 * 1e6  # us, total simulation time
+MAP_LENGTH = 1000  # m, length of the map
+MAP_WIDTH = 1000  # m, width of the map
+MAP_HEIGHT = 200  # m, height of the map
+SIM_TIME = 35 * 1e6  # us, total simulation time
 NUMBER_OF_DRONES = 10  # number of drones in the network
 GRID_RESOLUTION = 20  # grid the map for path planning
 STATIC_CASE = 0  # whether to simulate a static network
@@ -26,7 +26,7 @@ AIRCRAFT_WEIGHT = 100  # Newton
 ROTOR_BLADE_TIP_SPEED = 500
 MEAN_ROTOR_VELOCITY = 7.2  # mean rotor induced velocity in hover
 FUSELAGE_DRAG_RATIO = 0.3
-INITIAL_ENERGY = 20 * 1e3  # in joule
+INITIAL_ENERGY = 100 * 1e3  # in joule
 ENERGY_THRESHOLD = 2000  # in joule
 MAX_QUEUE_SIZE = 200  # maximum size of drone's queue
 

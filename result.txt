@@ -1,0 +1,63 @@
+==================================================
+MISSION SUMMARY FOR DRONE 9 FAST
+==================================================
+Final State: GOAL_REACHED
+Total Distance Traveled: 1410.00 m
+Final Distance to Goal: 2.34 m
+Connection Status: DISCONNECTED
+Percentage of Time Connected: 63.43 %
+Average Distance to Nearest Relay: 238.44 m
+Connections Lost During Mission: 2
+FSM Recovery Count: 0
+Waypoints Visited: 3/3
+Residual Energy: 45090.39 J
+==================================================
+
+Totally send:  1662  data packets
+Packet delivery ratio is:  27.13598074608905 %
+Average end-to-end delay is:  1567.0117982261643 ms
+Routing load is:  2.272727272727273
+Average throughput is:  814.0198050749291 Kbps
+Average hop count is:  1.8647450110864745
+Collision num is:  403
+Average mac delay is:  7.595912558139535 ms
+Finalizing visualization...
+Creating animation GIF...
+Generating 35 frames with interval of 1.0 seconds
+Generating frame 35/35
+Saving animation...
+Animation saved to ./uav_network_simulation.gif
+Creating interactive visualization...
+
+==================================================
+MISSION SUMMARY FOR DRONE 9 CONNECTIVITY
+==================================================
+Final State: GOAL_REACHED
+Total Distance Traveled: 1490.00 m
+Final Distance to Goal: 4.90 m
+Connection Status: DISCONNECTED
+Percentage of Time Connected: 70.86 %
+Average Distance to Nearest Relay: 207.23 m
+Connections Lost During Mission: 2
+FSM Recovery Count: 0
+Waypoints Visited: 3/3
+Residual Energy: 44693.84 J
+==================================================
+
+Totally send:  1662  data packets
+Packet delivery ratio is:  25.511432009626954 %
+Average end-to-end delay is:  1518.6203183962266 ms
+Routing load is:  2.5943396226415096
+Average throughput is:  802.4872718908534 Kbps
+Average hop count is:  1.804245283018868
+Collision num is:  386
+Average mac delay is:  7.848750495049504 ms
+Finalizing visualization...
+Creating animation GIF...
+Generating 35 frames with interval of 1.0 seconds
+Generating frame 35/35
+Saving animation...
+Animation saved to ./uav_network_simulation.gif
+Creating interactive visualization...
+Interactive visualization created. Close the plot window to continue.
+Visualization complete. Output saved to: .

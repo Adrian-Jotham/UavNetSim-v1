@@ -8,6 +8,8 @@ from entities.packet import DataPacket
 from routing.dsdv.dsdv import Dsdv
 from mac.csma_ca import CsmaCa
 from mobility.gauss_markov_3d import GaussMarkov3D
+from mobility.static_mobility import StaticMobility
+from mobility.fsm_connectivity_planner import FsmConnectivityPlanner
 from energy.energy_model import EnergyModel
 from allocation.channel_assignment import ChannelAssigner
 from utils import config
@@ -105,7 +107,11 @@ class Drone:
 
         self.routing_protocol = Dsdv(self.simulator, self)
 
-        self.mobility_model = GaussMarkov3D(self)
+        if self.identifier < 9:
+            self.mobility_model = StaticMobility(self)
+        else:
+            self.mobility_model = FsmConnectivityPlanner(self)
+        # self.mobility_model = GaussMarkov3D(self)
         # self.motion_controller = VfMotionController(self)
 
         self.energy_model = EnergyModel(self)

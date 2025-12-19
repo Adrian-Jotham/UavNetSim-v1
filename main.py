@@ -20,7 +20,7 @@ if __name__ == "__main__":
     
     # Add the visualizer to the simulator
     # Use 20000 microseconds (0.02s) as the visualization frame interval
-    visualizer = SimulationVisualizer(sim, output_dir=".", vis_frame_interval=20000)
+    visualizer = SimulationVisualizer(sim, output_dir=".", vis_frame_interval=1000000)
     visualizer.run_visualization()
 
     # Run simulation
