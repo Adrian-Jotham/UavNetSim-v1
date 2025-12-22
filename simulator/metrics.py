@@ -52,6 +52,10 @@ class Metrics:
         self.mac_delay = []
 
         self.collision_num = 0
+        
+        # Per-drone metrics
+        self.datapacket_generated_per_drone = defaultdict(int)
+        self.datapacket_arrived_per_drone = defaultdict(set)
 
     def calculate_metrics(self, received_packet):
         """Calculate the corresponding metrics when the destination receives a data packet successfully"""
@@ -61,6 +65,9 @@ class Metrics:
         self.throughput_dict[received_packet.packet_id] = received_packet.packet_length / (latency / 1e6)
         self.hop_cnt_dict[received_packet.packet_id] = received_packet.get_current_ttl()
         self.datapacket_arrived.add(received_packet.packet_id)
+        
+        # Track per-source arrival
+        self.datapacket_arrived_per_drone[received_packet.src_drone.identifier].add(received_packet.packet_id)
 
     def print_metrics(self):
         # calculate the average end-to-end delay

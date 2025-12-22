@@ -61,7 +61,7 @@ class GaussMarkov3D:
 
         self.my_drone.simulator.env.process(self.mobility_update(self.my_drone))
         self.trajectory = []
-        self.my_drone.simulator.env.process(self.show_trajectory())
+        # self.my_drone.simulator.env.process(self.show_trajectory())
 
     def mobility_update(self, drone):
         while True:
@@ -137,31 +137,8 @@ class GaussMarkov3D:
             drone.residual_energy -= energy_consumption
 
     def show_trajectory(self):
-        x = []
-        y = []
-        z = []
-        yield self.my_drone.simulator.env.timeout(config.SIM_TIME-1)
-        if self.my_drone.identifier == 1:  # you can choose which drone's trajectory you want to check
-            for i in range(len(self.trajectory)):
-                x.append(self.trajectory[i][0])
-                y.append(self.trajectory[i][1])
-                z.append(self.trajectory[i][2])
+        yield self.my_drone.simulator.env.timeout(0)
 
-            plt.figure()
-            ax = plt.axes(projection='3d')
-            ax.set_xlim(self.min_x, self.max_x)
-            ax.set_ylim(self.min_y, self.max_y)
-            ax.set_zlim(self.min_z, self.max_z)
-
-            x = np.array(x)
-            y = np.array(y)
-            z = np.array(z)
-
-            ax.plot(x, y, z)
-            ax.set_xlabel('X (m)')
-            ax.set_ylabel('Y (m)')
-            ax.set_zlabel('Z (m)')
-            plt.show()
 
     # rebound scheme (refer to ns-3)
     def boundary_test(self, next_position, next_velocity, direction_mean, pitch_mean):

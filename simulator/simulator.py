@@ -47,6 +47,7 @@ class Simulator:
         self.channel = Channel(self.env)
 
         self.metrics = Metrics(self)  # use to record the network performance
+        self.mission_end_event = self.env.event()  # event to signal mission completion
 
         # NOTE: if distributed optimization is adopted, remember to comment this to speed up simulation
         # self.central_controller = CentralController(self)
@@ -65,7 +66,7 @@ class Simulator:
             coords = list(start_position[i])
             if i == 9: # The moving drone
                 coords = [10.0, 10.0, 100.0] # Start at edge
-                speed = 50 
+                speed = 10 
             else:
                 speed = 0 # Static relays don't need speed, but energy model might use it
                 coords = list(start_position[i])
@@ -85,15 +86,21 @@ class Simulator:
         self.env.process(self.show_time())
 
     def show_time(self):
-        while True:
-            print('At time: ', self.env.now / 1e6, ' s.')
+        while not self.mission_end_event.triggered:
+            drone_9 = self.drones[9]
+            x, y, z = drone_9.coords
+            print(f'At time: {self.env.now / 1e6:.1f} s. UAV 9 Position: [{x:.2f}, {y:.2f}, {z:.2f}]')
 
             # the simulation process is displayed every 0.5s
             yield self.env.timeout(0.5*1e6)
+        print(f"At time: {self.env.now / 1e6:.1f} s. UAV 9 HAS ARRIVED AT GOAL.")
 
     def show_performance(self):
-        yield self.env.timeout(self.total_simulation_time - 1)
+        max_wait = self.total_simulation_time
+        if config.USE_LIMITED_TIME > 0:
+            max_wait = config.USE_LIMITED_TIME * 1e6
+        yield self.env.any_of([self.mission_end_event, self.env.timeout(max_wait - 1)])
 
         # scatter_plot(self)
 
-        self.metrics.print_metrics()
+        # self.metrics.print_metrics()

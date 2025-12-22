@@ -1,18 +1,31 @@
 import logging
+import os
 from utils.ieee_802_11 import IeeeStandard
 
 IEEE_802_11 = IeeeStandard().b_802_11
 
 # --------------------- simulation parameters --------------------- #
-MAP_LENGTH = 1000  # m, length of the map
-MAP_WIDTH = 1000  # m, width of the map
+MAP_LENGTH = 500  # m, length of the map
+MAP_WIDTH = 500  # m, width of the map
 MAP_HEIGHT = 200  # m, height of the map
-SIM_TIME = 35 * 1e6  # us, total simulation time
-NUMBER_OF_DRONES = 10  # number of drones in the network
+SIM_TIME = 200 * 1e6  # us, total simulation time
+USE_LIMITED_TIME = 0 # 0 means unlimited until drone arrives, else specify in seconds (e.g., 30)
+NUMBER_OF_DRONES = 20  # number of drones in the network
 GRID_RESOLUTION = 20  # grid the map for path planning
 STATIC_CASE = 0  # whether to simulate a static network
 HETEROGENEOUS = 0  # heterogeneous network support (in terms of speed)
 LOGGING_LEVEL = logging.INFO  # whether to print the detail information during simulation
+
+# --------------------- planner parameters --------------------- #
+PLANNER_W_FAST = float(os.getenv('PLANNER_W_FAST', 0.1))
+PLANNER_W_CONN = float(os.getenv('PLANNER_W_CONN', 0.9))
+# STOCHASTIC_RELAYS = os.getenv('STOCHASTIC_RELAYS', 'False').lower() == 'true'
+STOCHASTIC_RELAYS = True
+DYNAMIC_REPLANNING_INTERVAL = 2 * 1e6 # us, re-plan every 2 seconds if in stochastic env 
+RUN_ID = os.getenv('RUN_ID', 'default')
+LOG_DIR = os.path.join('logs', RUN_ID)
+
+
 
 # ---------- hardware parameters of drone (rotary-wing) -----------#
 PROFILE_DRAG_COEFFICIENT = 0.012

@@ -1,0 +1,30 @@
+This metric represents the End-to-End Reliability of the data link for Drone 9. It is the raw data used to calculate the Packet Delivery Ratio (PDR).
+
+Here is how each number is derived in the code:
+
+1. Generated Packets (326)
+This is the total number of data packets that Drone 9 attempted to send to other drones during the mission.
+
+Where: Incremented in 
+entities/drone.py
+ inside the 
+generate_data_packet
+ function.
+Logic: Every ~0.5 seconds (defined by your traffic pattern), Drone 9 creates a new packet, picks a random destination (one of the relays), and adds it to its internal transmitting_queue. Each time this happens, the counter datapacket_generated_per_drone[9] goes up.
+2. Arrived Packets (168)
+This is the total number of those packets that successfully reached their final destination (the relay drones) after hopping through the network.
+
+Where: Tracked in 
+simulator/metrics.py
+ inside the calculate_metrics function.
+Logic: When a relay drone successfully receives a packet where the "Source ID" was 9, and the packet is not a duplicate, it calls the metrics collector. The collector adds that unique Packet ID to the set datapacket_arrived_per_drone[9].
+3. Why is it 168 / 326 (approx. 51%)?
+In your last run, even though the drone had 100% Connectivity Service, it only delivered about half of its packets. This is a very common result in UAV simulations and is caused by:
+
+Congestion/Collision: Since you have 20 drones in a smaller 500m area, they are all sending "Hello" packets and "ACK" packets. Sometimes the frequency gets crowded, and a data packet from Drone 9 "collides" with another signal and is lost.
+MAC Retries: If Drone 9 tries to send a packet but the channel is busy, it waits. If it fails too many times (MAX_RETRANSMISSION_ATTEMPT), the packet is dropped before it even leaves the drone.
+Multi-hop Latency: Some packets might still be "in flight" (hopping through relays) when the simulation ends at 71 seconds, so they aren't counted as "Arrived" yet.
+How to use this in your Paper:
+This 168/326 split is actually a great finding. It shows that Physical Connectivity (being in range) is not the same as Network Throughput (successful delivery).
+
+Your FSM Planner ensures the drone is always in range, but the high density of drones causes MAC-layer interference that limits actual data delivery to ~50%. If you reduced the number of drones to 10, the "Generated" number would stay similar, but "Arrived" might go up because there's less interference!

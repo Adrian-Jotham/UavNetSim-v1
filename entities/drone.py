@@ -5,7 +5,8 @@ import math
 import queue
 from simulator.log import logger
 from entities.packet import DataPacket
-from routing.dsdv.dsdv import Dsdv
+# from routing.dsdv.dsdv import Dsdv
+from routing.qgeo.qgeo import QGeo
 from mac.csma_ca import CsmaCa
 from mobility.gauss_markov_3d import GaussMarkov3D
 from mobility.static_mobility import StaticMobility
@@ -105,13 +106,16 @@ class Drone:
         self.mac_process_count = 0
         self.enable_blocking = 1  # enable "stop-and-wait" protocol
 
-        self.routing_protocol = Dsdv(self.simulator, self)
+        # self.routing_protocol = Dsdv(self.simulator, self)
+        self.routing_protocol = QGeo(self.simulator, self)
 
-        if self.identifier < 9:
-            self.mobility_model = StaticMobility(self)
-        else:
+        if self.identifier == 9:
             self.mobility_model = FsmConnectivityPlanner(self)
-        # self.mobility_model = GaussMarkov3D(self)
+        else:
+            if config.STOCHASTIC_RELAYS:
+                self.mobility_model = GaussMarkov3D(self)
+            else:
+                self.mobility_model = StaticMobility(self)
         # self.motion_controller = VfMotionController(self)
 
         self.energy_model = EnergyModel(self)
@@ -178,6 +182,8 @@ class Drone:
                                  channel_id=channel_id)
                 pkd.transmission_mode = 0  # the default transmission mode of data packet is "unicast" (0)
 
+                self.simulator.metrics.datapacket_generated_per_drone[self.identifier] += 1
+                self.simulator.metrics.datapacket_generated.add(pkd.packet_id)
                 self.simulator.metrics.datapacket_generated_num += 1
 
                 logger.info('At time: %s (us) ++++ UAV: %s generates a data packet (id: %s, dst: %s)',

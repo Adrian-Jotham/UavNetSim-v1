@@ -1,6 +1,7 @@
 import numpy as np
 import math
 import random
+import os
 from utils import config
 from utils.util_function import euclidean_distance_3d
 from simulator.log import logger
@@ -21,17 +22,19 @@ class FsmConnectivityPlanner:
         self.env = drone.simulator.env
         
         # Scenario setup
-        self.start_pos = [0, 0, 100]
+        self.start_pos = list(drone.coords)
         self.goal_pos = [config.MAP_LENGTH, config.MAP_WIDTH, 100]
         
         # Parameters
         self.position_update_interval = 2 * 1e5  # 0.2s
         self.speed = drone.speed
-        self.comm_range = 300  # Target communication range for connectivity
+        
+        print(f"UAV 9 Initialized. Target Goal: {self.goal_pos}")
+        self.comm_range = 150  # Target communication range for connectivity
         
         # Weights for fastest way vs connectivity
-        self.w_fast = 0.1
-        self.w_conn = 0.9
+        self.w_fast = config.PLANNER_W_FAST
+        self.w_conn = config.PLANNER_W_CONN
         
         # FSM State
         self.state = "PLANNING"
@@ -42,6 +45,20 @@ class FsmConnectivityPlanner:
         self.metrics_history = []
         self.my_drone.simulator.env.process(self.mobility_update())
         self.my_drone.simulator.env.process(self.report_metrics())
+        
+        # Start dynamic re-planning if in stochastic environment
+        if config.STOCHASTIC_RELAYS:
+            self.my_drone.simulator.env.process(self.dynamic_replanning_loop())
+
+    def dynamic_replanning_loop(self):
+        """
+        Periodically re-calculate the best route to account for moving relays.
+        """
+        while self.state != "GOAL_REACHED":
+            yield self.env.timeout(config.DYNAMIC_REPLANNING_INTERVAL)
+            if self.state == "NAVIGATING":
+                logger.info(f"At time: {self.env.now} (us) ---- UAV: {self.my_drone.identifier} Triggering DYNAMIC RE-PLANNING.")
+                self.plan_route()
 
     def mobility_update(self):
         while True:
@@ -101,18 +118,27 @@ class FsmConnectivityPlanner:
         """
         Periodically print drone status or print a final summary at the end.
         """
-        yield self.env.timeout(config.SIM_TIME - 1)
+        # Wait for mission completion or a fallback timeout
+        max_wait = config.SIM_TIME
+        if config.USE_LIMITED_TIME > 0:
+            max_wait = config.USE_LIMITED_TIME * 1e6
+            
+        yield self.env.any_of([self.my_drone.simulator.mission_end_event, self.env.timeout(max_wait - 1)])
         
-        print("\n" + "="*50)
-        print(f"MISSION SUMMARY FOR DRONE {self.my_drone.identifier}")
-        print("="*50)
+        print("\n" + "="*60)
+        print(f"MISSION SUMMARY: UAV {self.my_drone.identifier} (OBSERVED DRONE)")
+        print("-"*60)
+        print(f"Setup: {'STOCHASTIC' if config.STOCHASTIC_RELAYS else 'DETERMINISTIC'} Environment")
+        print(f"Weights: [Speed: {self.w_fast}, Connectivity: {self.w_conn}]")
+        print(f"Seed: {self.my_drone.simulator.seed}")
+        print(f"Simulation Time: {config.SIM_TIME / 1e6} s")
+        print("-"*60)
         
         if not self.metrics_history:
             print("No metrics recorded.")
             return
 
         final = self.metrics_history[-1]
-        start = self.metrics_history[0]
         
         connection_loss_count = 0
         was_connected = True
@@ -142,17 +168,69 @@ class FsmConnectivityPlanner:
         total_distance = sum(euclidean_distance_3d(self.metrics_history[i]['pos'], self.metrics_history[i-1]['pos']) 
                              for i in range(1, len(self.metrics_history)))
 
-        print(f"Final State: {final['state']}")
+        # PDR calculation for this drone
+        gen_pkts = self.my_drone.simulator.metrics.datapacket_generated_per_drone[self.my_drone.identifier]
+        arr_pkts = len(self.my_drone.simulator.metrics.datapacket_arrived_per_drone[self.my_drone.identifier])
+        pdr = (arr_pkts / gen_pkts * 100) if gen_pkts > 0 else 0
+
+        # Path Efficiency (Direct Distance / (Traveled + Remaining))
+        total_time = config.SIM_TIME / 1e6
+        avg_speed = total_distance / total_time if total_time > 0 else 0
+        direct_dist = euclidean_distance_3d(self.start_pos, self.goal_pos)
+        
+        # New formula: total expected path length vs direct distance
+        traj_efficiency = (direct_dist / (total_distance + final['dist_to_goal'])) if (total_distance + final['dist_to_goal']) > 0 else 0
+
+        print(f"Final Outcome: {self.state}")
+        print(f"Packet Delivery (Arrived/Generated): {arr_pkts} / {gen_pkts}")
+        print(f"Connectivity Service (Connected/Total Steps): {connected_steps} / {total_steps}")
+        print(f"Avg Relay Proximity: {avg_relay_dist:.2f} m")
+        print(f"Path Efficiency (Direct/Projected): {traj_efficiency:.4f}")
+        print(f"Average Flight Speed: {avg_speed:.2f} m/s")
         print(f"Total Distance Traveled: {total_distance:.2f} m")
         print(f"Final Distance to Goal: {final['dist_to_goal']:.2f} m")
-        print(f"Connection Status: {'CONNECTED' if final['is_connected'] else 'DISCONNECTED'}")
-        print(f"Percentage of Time Connected: {conn_ratio:.2f} %")
-        print(f"Average Distance to Nearest Relay: {avg_relay_dist:.2f} m")
-        print(f"Connections Lost During Mission: {connection_loss_count}")
-        print(f"FSM Recovery Count: {recovery_entries}")
+        print(f"Connection Drops: {connection_loss_count}")
+        print(f"FSM Recovery Triggered: {recovery_entries} times")
         print(f"Waypoints Visited: {self.current_wp_idx}/{len(self.waypoints)}")
+        print(f"Energy Consumed: {(config.INITIAL_ENERGY - self.my_drone.residual_energy):.2f} J")
         print(f"Residual Energy: {self.my_drone.residual_energy:.2f} J")
-        print("="*50 + "\n")
+        print("="*60 + "\n")
+        
+        # Write to log file
+        summary_path = os.path.join(config.LOG_DIR, f"summary_drone_{self.my_drone.identifier}.txt")
+        with open(summary_path, "w") as f:
+            f.write("="*60 + "\n")
+            f.write(f"MISSION SUMMARY: UAV {self.my_drone.identifier} (OBSERVED DRONE)\n")
+            f.write("-" * 60 + "\n")
+            f.write(f"Setup: {'STOCHASTIC' if config.STOCHASTIC_RELAYS else 'DETERMINISTIC'} Environment\n")
+            f.write(f"Weights: [Speed: {self.w_fast}, Connectivity: {self.w_conn}]\n")
+            f.write(f"Seed: {self.my_drone.simulator.seed}\n")
+            f.write(f"Simulation Time: {config.SIM_TIME / 1e6} s\n")
+            f.write("-" * 60 + "\n")
+            f.write(f"Final Outcome: {self.state}\n")
+            f.write(f"Packet Delivery (Arrived/Generated): {arr_pkts} / {gen_pkts}\n")
+            f.write(f"Connectivity Service (Connected/Total Steps): {connected_steps} / {total_steps}\n")
+            f.write(f"Avg Relay Proximity: {avg_relay_dist:.2f} m\n")
+            f.write(f"Path Efficiency (Direct/Projected): {traj_efficiency:.4f}\n")
+            f.write(f"Average Flight Speed: {avg_speed:.2f} m/s\n")
+            f.write(f"Total Distance Traveled: {total_distance:.2f} m\n")
+            f.write(f"Final Distance to Goal: {final['dist_to_goal']:.2f} m\n")
+            f.write(f"Connection Drops: {connection_loss_count}\n")
+            f.write(f"FSM Recovery Triggered: {recovery_entries} times\n")
+            f.write(f"Waypoints Visited: {self.current_wp_idx}/{len(self.waypoints)}\n")
+            f.write(f"Energy Consumed: {(config.INITIAL_ENERGY - self.my_drone.residual_energy):.2f} J\n")
+            f.write(f"Residual Energy: {self.my_drone.residual_energy:.2f} J\n")
+            f.write("="*60 + "\n")
+
+        # Save waypoints history
+        wp_path = os.path.join(config.LOG_DIR, f"waypoints_drone_{self.my_drone.identifier}.txt")
+        with open(wp_path, "w") as f:
+            f.write(f"Waypoints for UAV {self.my_drone.identifier} Path Plan:\n")
+            for idx, wp in enumerate(self.waypoints):
+                f.write(f"WP {idx}: {wp}\n")
+            f.write("\nActual Trajectory (Recorded positions):\n")
+            for step in self.metrics_history:
+                f.write(f"T: {step['time']:.2f}s | Pos: {step['pos']} | RelayDist: {step['nearest_relay_dist']:.2f}m | State: {step['state']}\n")
 
     def plan_route(self):
         """
@@ -235,6 +313,8 @@ class FsmConnectivityPlanner:
     def navigate_step(self):
         if self.current_wp_idx >= len(self.waypoints):
             self.state = "GOAL_REACHED"
+            if not self.my_drone.simulator.mission_end_event.triggered:
+                self.my_drone.simulator.mission_end_event.succeed()
             return
 
         target = self.waypoints[self.current_wp_idx]
@@ -247,7 +327,15 @@ class FsmConnectivityPlanner:
             return
             
         direction = (target_pos - cur_pos) / dist
-        step = direction * self.speed * (self.position_update_interval / 1e6)
+        step_dist = self.speed * (self.position_update_interval / 1e6)
+        
+        # Precise arrival: If we are closer than one step, just land on the target
+        if dist <= step_dist:
+            self.my_drone.coords = target_pos.tolist()
+            self.current_wp_idx += 1
+            return
+
+        step = direction * step_dist
         
         # Check if this step risks connectivity
         # Find nearest static drone
