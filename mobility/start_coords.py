@@ -6,6 +6,12 @@ from utils import config
 def get_random_start_point_3d(sim_seed):
     start_positions = []
     for i in range(config.NUMBER_OF_DRONES):
+        if i == 9:
+            # Overwrite drone 9 with mission-specific coordinates
+            coords = list(map(float, config.MISSION_START.split(',')))
+            start_positions.append(tuple(coords))
+            continue
+            
         random.seed(sim_seed + i)
         position_x = random.uniform(1, config.MAP_LENGTH - 1)
         position_y = random.uniform(1, config.MAP_WIDTH - 1)

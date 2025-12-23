@@ -11,22 +11,29 @@ echo "=========================================================="
 echo "STARTING RESEARCH BATCH: SEED $SEED"
 echo "=========================================================="
 
+# Random Mission Generator (Generated once per batch)
+# We pick a random edge for Start and a random opposite area for Goal
+RAND_X1=$(( ( RANDOM % 480 ) + 10 ))
+RAND_Y1=$(( ( RANDOM % 480 ) + 10 ))
+RAND_Z1=100
+
+RAND_X2=$(( ( RANDOM % 480 ) + 10 ))
+RAND_Y2=$(( ( RANDOM % 480 ) + 10 ))
+RAND_Z2=100
+
+export MISSION_START="$RAND_X1,$RAND_Y1,$RAND_Z1"
+export MISSION_GOAL="$RAND_X2,$RAND_Y2,$RAND_Z2"
+
+echo "MISSION GEOMETRY FOR THIS BATCH:"
+echo "  Start: $MISSION_START"
+echo "  Goal:  $MISSION_GOAL"
+echo "----------------------------------------------------------"
+
 # Scenario Matrix: [Name] [STOCHASTIC_RELAYS] [W_FAST] [W_CONN]
 SCENARIOS=(
-    "Sto-Greedy True  0.9 0.1"
-    "Sto-Ideal  True  0.4 0.6"
-    "Sto-Conn   True  0.1 0.9"
+    "Sto-Greedy True  1.0 0.0"
+    "Sto-SIGMA  True  0.7 0.3"
 )
-
-# SCENARIOS=(
-#     "Det-Greedy False 0.9 0.1"
-#     "Det-Ideal  False 0.4 0.6"
-#     "Det-Conn   False 0.1 0.9"
-#     "Sto-Greedy True  0.9 0.1"
-#     "Sto-Ideal  True  0.4 0.6"
-#     "Sto-Conn   True  0.1 0.9"
-# )
-
 
 for scenario in "${SCENARIOS[@]}"; do
     read -r NAME STO FAST CONN <<< "$scenario"

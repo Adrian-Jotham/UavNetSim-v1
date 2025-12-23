@@ -26,6 +26,15 @@ if __name__ == "__main__":
 
     print(f"Starting simulation Run ID: {config.RUN_ID}")
     print(f"Logs will be saved in: {config.LOG_DIR}")
+    
+    # Configure logging to also save to file
+    import logging
+    os.makedirs(config.LOG_DIR, exist_ok=True)
+    file_handler = logging.FileHandler(os.path.join(config.LOG_DIR, "simulation_log.txt"))
+    file_handler.setLevel(config.LOGGING_LEVEL)
+    formatter = logging.Formatter('%(message)s')
+    file_handler.setFormatter(formatter)
+    logging.getLogger().addHandler(file_handler)
 
     # Simulation setup
     env = simpy.Environment()

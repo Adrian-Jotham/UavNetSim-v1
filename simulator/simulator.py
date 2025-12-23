@@ -65,11 +65,9 @@ class Simulator:
 
             coords = list(start_position[i])
             if i == 9: # The moving drone
-                coords = [10.0, 10.0, 100.0] # Start at edge
                 speed = 10 
             else:
                 speed = 0 # Static relays don't need speed, but energy model might use it
-                coords = list(start_position[i])
             drone = Drone(env=env,
                           node_id=i,
                           coords=coords,

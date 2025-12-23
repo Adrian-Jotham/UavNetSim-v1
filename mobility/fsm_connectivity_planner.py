@@ -23,13 +23,13 @@ class FsmConnectivityPlanner:
         
         # Scenario setup
         self.start_pos = list(drone.coords)
-        self.goal_pos = [config.MAP_LENGTH, config.MAP_WIDTH, 100]
+        self.goal_pos = list(map(float, config.MISSION_GOAL.split(',')))
         
         # Parameters
         self.position_update_interval = 2 * 1e5  # 0.2s
         self.speed = drone.speed
         
-        print(f"UAV 9 Initialized. Target Goal: {self.goal_pos}")
+        print(f"SIGMA-Path Initialized. Target Goal: {self.goal_pos}")
         self.comm_range = 150  # Target communication range for connectivity
         
         # Weights for fastest way vs connectivity
@@ -125,13 +125,17 @@ class FsmConnectivityPlanner:
             
         yield self.env.any_of([self.my_drone.simulator.mission_end_event, self.env.timeout(max_wait - 1)])
         
+        sim_duration = self.env.now / 1e6
         print("\n" + "="*60)
-        print(f"MISSION SUMMARY: UAV {self.my_drone.identifier} (OBSERVED DRONE)")
+        print(f"MISSION SUMMARY: SIGMA-Path (UAV {self.my_drone.identifier})")
         print("-"*60)
         print(f"Setup: {'STOCHASTIC' if config.STOCHASTIC_RELAYS else 'DETERMINISTIC'} Environment")
+        print(f"Map Size: {config.MAP_LENGTH}m x {config.MAP_WIDTH}m")
+        print(f"Number of Drones: {config.NUMBER_OF_DRONES}")
+        print(f"Target Comm Range: {self.comm_range}m")
         print(f"Weights: [Speed: {self.w_fast}, Connectivity: {self.w_conn}]")
         print(f"Seed: {self.my_drone.simulator.seed}")
-        print(f"Simulation Time: {config.SIM_TIME / 1e6} s")
+        print(f"Simulation Time: {sim_duration:.2f} s")
         print("-"*60)
         
         if not self.metrics_history:
@@ -170,19 +174,29 @@ class FsmConnectivityPlanner:
 
         # PDR calculation for this drone
         gen_pkts = self.my_drone.simulator.metrics.datapacket_generated_per_drone[self.my_drone.identifier]
-        arr_pkts = len(self.my_drone.simulator.metrics.datapacket_arrived_per_drone[self.my_drone.identifier])
+        drone_9_arrived_ids = self.my_drone.simulator.metrics.datapacket_arrived_per_drone[self.my_drone.identifier]
+        arr_pkts = len(drone_9_arrived_ids)
         pdr = (arr_pkts / gen_pkts * 100) if gen_pkts > 0 else 0
 
+        # Latency and Throughput for Drone 9 only
+        m_obj = self.my_drone.simulator.metrics
+        drone_9_latencies = [m_obj.deliver_time_dict[pid] for pid in drone_9_arrived_ids if pid in m_obj.deliver_time_dict]
+        drone_9_throughputs = [m_obj.throughput_dict[pid] for pid in drone_9_arrived_ids if pid in m_obj.throughput_dict]
+        
+        avg_latency = np.mean(drone_9_latencies) / 1e3 if drone_9_latencies else 0 # ms
+        avg_throughput = np.mean(drone_9_throughputs) / 1e3 if drone_9_throughputs else 0 # Kbps
+
         # Path Efficiency (Direct Distance / (Traveled + Remaining))
-        total_time = config.SIM_TIME / 1e6
-        avg_speed = total_distance / total_time if total_time > 0 else 0
+        avg_speed = total_distance / sim_duration if sim_duration > 0 else 0
         direct_dist = euclidean_distance_3d(self.start_pos, self.goal_pos)
         
         # New formula: total expected path length vs direct distance
         traj_efficiency = (direct_dist / (total_distance + final['dist_to_goal'])) if (total_distance + final['dist_to_goal']) > 0 else 0
 
         print(f"Final Outcome: {self.state}")
-        print(f"Packet Delivery (Arrived/Generated): {arr_pkts} / {gen_pkts}")
+        print(f"Packet Delivery Ratio (PDR): {pdr:.2f} % ({arr_pkts}/{gen_pkts})")
+        print(f"Average E2E Latency: {avg_latency:.2f} ms")
+        print(f"Average Throughput: {avg_throughput:.2f} Kbps")
         print(f"Connectivity Service (Connected/Total Steps): {connected_steps} / {total_steps}")
         print(f"Avg Relay Proximity: {avg_relay_dist:.2f} m")
         print(f"Path Efficiency (Direct/Projected): {traj_efficiency:.4f}")
@@ -203,12 +217,17 @@ class FsmConnectivityPlanner:
             f.write(f"MISSION SUMMARY: UAV {self.my_drone.identifier} (OBSERVED DRONE)\n")
             f.write("-" * 60 + "\n")
             f.write(f"Setup: {'STOCHASTIC' if config.STOCHASTIC_RELAYS else 'DETERMINISTIC'} Environment\n")
+            f.write(f"Map Size: {config.MAP_LENGTH}m x {config.MAP_WIDTH}m\n")
+            f.write(f"Number of Drones: {config.NUMBER_OF_DRONES}\n")
+            f.write(f"Target Comm Range: {self.comm_range}m\n")
             f.write(f"Weights: [Speed: {self.w_fast}, Connectivity: {self.w_conn}]\n")
             f.write(f"Seed: {self.my_drone.simulator.seed}\n")
-            f.write(f"Simulation Time: {config.SIM_TIME / 1e6} s\n")
+            f.write(f"Simulation Time: {sim_duration:.2f} s\n")
             f.write("-" * 60 + "\n")
             f.write(f"Final Outcome: {self.state}\n")
-            f.write(f"Packet Delivery (Arrived/Generated): {arr_pkts} / {gen_pkts}\n")
+            f.write(f"Packet Delivery Ratio (PDR): {pdr:.2f} % ({arr_pkts}/{gen_pkts})\n")
+            f.write(f"Average E2E Latency: {avg_latency:.2f} ms\n")
+            f.write(f"Average Throughput: {avg_throughput:.2f} Kbps\n")
             f.write(f"Connectivity Service (Connected/Total Steps): {connected_steps} / {total_steps}\n")
             f.write(f"Avg Relay Proximity: {avg_relay_dist:.2f} m\n")
             f.write(f"Path Efficiency (Direct/Projected): {traj_efficiency:.4f}\n")
@@ -251,21 +270,33 @@ class FsmConnectivityPlanner:
             for j in range(n):
                 if i == j: continue
                 dist = euclidean_distance_3d(nodes[i], nodes[j])
+            
+                # Elastic Cutoff: Instead of Infinity, we use a massive penalty.
+                # This ensures the drone only takes 'Risky Jumps' if NO relay path exists.
+                if self.w_conn > 0 and dist > self.comm_range * 1.8:
+                    adj[i][j] = max_dist * 100
+                    continue
+            
+                # --- Link-Aware Gradient Cost (Solution #2) ---
+                # Instead of binary, we use exponential growth: Cost = e^(dist / R_c)
+                # This makes the AI 'prefer' closer relays even if multiple are 'in range'
+                gradient_factor = np.exp(dist / self.comm_range)
                 
-                # Connectivity check
-                if dist < self.comm_range:
-                    # Good connectivity: Penalty is low (0 to 1)
-                    conn_penalty = (dist / self.comm_range)
-                elif dist < config.SENSING_RANGE:
-                    # Poor connectivity: Penalty increases
-                    conn_penalty = (dist / self.comm_range) * 5
-                else:
-                    # Disconnected: Moderate penalty that w_fast can now overcome
-                    conn_penalty = 50
+                # Cross-Layer Feedback: Incorporate Q-values if available (QGeo)
+                q_multiplier = 1.0
+                if hasattr(self.my_drone.routing_protocol, 'q_table'):
+                    # Check if node 'j' represents a drone relay
+                    drone_j_id = j - 1 # Node 0 is self, Node n-1 is goal
+                    if 0 <= drone_j_id < self.my_drone.simulator.n_drones:
+                        q_val = self.my_drone.routing_protocol.q_table.q_table[drone_j_id].mean()
+                        # Higher Q (closer to 0) = lower penalty. Q values are usually <= 0.
+                        q_multiplier = 1.0 + abs(min(q_val, 0)) / 10.0
+
+                conn_penalty = gradient_factor * q_multiplier
                 
-                # Scale the connectivity penalty so it's comparable to the distance term
-                # Max dist is ~1414. If conn_penalty is 50, its impact is ~500 with w_conn=0.9
-                cost = (self.w_fast * dist) + (self.w_conn * conn_penalty * 10)
+                # Scale the connectivity penalty. 
+                # At 120m (comm_range), gradient_factor is e^1 ~ 2.7. 
+                cost = (self.w_fast * dist) + (self.w_conn * conn_penalty * 500)
                 
                 adj[i][j] = cost
 
@@ -311,10 +342,20 @@ class FsmConnectivityPlanner:
             logger.info(f"  Waypoint {idx+1}: {wp}")
 
     def navigate_step(self):
+        cur_pos = np.array(self.my_drone.coords)
+        dist_to_final_goal = euclidean_distance_3d(cur_pos, self.goal_pos)
+
         if self.current_wp_idx >= len(self.waypoints):
-            self.state = "GOAL_REACHED"
-            if not self.my_drone.simulator.mission_end_event.triggered:
-                self.my_drone.simulator.mission_end_event.succeed()
+            # Only declare goal reached if we are actually at the destination
+            if dist_to_final_goal < 15: 
+                self.state = "GOAL_REACHED"
+                if not self.my_drone.simulator.mission_end_event.triggered:
+                    self.my_drone.simulator.mission_end_event.succeed()
+            else:
+                # We have no waypoints but aren't at the goal. 
+                # This happens if plan_route failed to find a connected chain.
+                if self.env.now % 5e6 == 0:
+                    logger.warning(f"UAV {self.my_drone.identifier} is STUCK (No Path). Waiting for replan...")
             return
 
         target = self.waypoints[self.current_wp_idx]
@@ -337,19 +378,34 @@ class FsmConnectivityPlanner:
 
         step = direction * step_dist
         
-        # Check if this step risks connectivity
-        # Find nearest static drone
-        nearest_dist = float('inf')
+        # --- Proactive Link-Hug Logic (Solution #2) ---
+        # Find nearest relay drone to check 'current' signal health
+        nearest_relay = None
+        min_relay_dist = float('inf')
         for d in self.my_drone.simulator.drones:
             if d.identifier != self.my_drone.identifier:
-                d_dist = euclidean_distance_3d(cur_pos + step, d.coords)
-                if d_dist < nearest_dist:
-                    nearest_dist = d_dist
-        
-        # IF connectivity is extremely poor (beyond sensing) or we are moving away from our planned relay
-        # We only enter recovery if we were previously connected and now we're drifting into the void.
-        # For now, let's stick to the plan unless we exceed SENSING_RANGE.
-        if nearest_dist > config.SENSING_RANGE and self.w_conn > 0.5:
+                d_dist = euclidean_distance_3d(cur_pos, d.coords)
+                if d_dist < min_relay_dist:
+                    min_relay_dist = d_dist
+                    nearest_relay = d
+
+        # If we are getting close to the boundary (80% of comm_range), 
+        # slightly 'nudge' the vector toward the relay to stay in the 'sweet spot'
+        if nearest_relay and min_relay_dist > (self.comm_range * 0.8):
+            relay_pos = np.array(nearest_relay.coords)
+            relay_dir = (relay_pos - cur_pos) / min_relay_dist
+            # --- Fair Weighting (Mission-Guaranteed Steering) ---
+            # We ensure that the drone always gives at least 0.5 weight to the Goal
+            # to prevent the 'Death Spiral'. The remaining weight is used for Link-Hugging.
+            w_mission = max(self.w_fast, 0.5)
+            w_safety = self.w_conn
+            
+            combined_vector = (direction * w_mission) + (relay_dir * w_safety)
+            nudge_direction = combined_vector / np.linalg.norm(combined_vector)
+            step = nudge_direction * step_dist
+
+        # IF connectivity is extremely poor (beyond sensing)
+        if min_relay_dist > config.SENSING_RANGE and self.w_conn > 0.5:
              logger.info(f"At time: {self.env.now} (us) ---- UAV: {self.my_drone.identifier} EXTREME CONNECTIVITY LOSS. Entering RECOVERY.")
              self.state = "RECOVERY"
              self.last_connected_pos = cur_pos.tolist()
