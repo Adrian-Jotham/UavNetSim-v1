@@ -11,14 +11,32 @@ echo "=========================================================="
 echo "STARTING RESEARCH BATCH: SEED $SEED"
 echo "=========================================================="
 
-# Random Mission Generator (Generated once per batch)
-# We pick a random edge for Start and a random opposite area for Goal
-RAND_X1=$(( ( RANDOM % 480 ) + 10 ))
-RAND_Y1=$(( ( RANDOM % 480 ) + 10 ))
-RAND_Z1=100
+# Triangular Mission Generator with 200m Min Distance
+# Triangle Playground: x + y > 500
+while true; do
+    # Point 1
+    RAND_X1=$(( ( RANDOM % 480 ) + 10 ))
+    Y_MIN1=$(( 500 - RAND_X1 ))
+    Y_RANGE1=$(( 500 - Y_MIN1 ))
+    RAND_Y1=$(( ( RANDOM % (Y_RANGE1 + 1) ) + Y_MIN1 ))
+    
+    # Point 2
+    RAND_X2=$(( ( RANDOM % 480 ) + 10 ))
+    Y_MIN2=$(( 500 - RAND_X2 ))
+    Y_RANGE2=$(( 500 - Y_MIN2 ))
+    RAND_Y2=$(( ( RANDOM % (Y_RANGE2 + 1) ) + Y_MIN2 ))
+    
+    # Distance Check
+    DX=$(( RAND_X2 - RAND_X1 ))
+    DY=$(( RAND_Y2 - RAND_Y1 ))
+    DIST_SQ=$(( DX*DX + DY*DY ))
+    
+    if [ $DIST_SQ -ge 40000 ]; then
+        break
+    fi
+done
 
-RAND_X2=$(( ( RANDOM % 480 ) + 10 ))
-RAND_Y2=$(( ( RANDOM % 480 ) + 10 ))
+RAND_Z1=100
 RAND_Z2=100
 
 export MISSION_START="$RAND_X1,$RAND_Y1,$RAND_Z1"
@@ -32,7 +50,7 @@ echo "----------------------------------------------------------"
 # Scenario Matrix: [Name] [STOCHASTIC_RELAYS] [W_FAST] [W_CONN]
 SCENARIOS=(
     "Sto-Greedy True  1.0 0.0"
-    "Sto-SIGMA  True  0.7 0.3"
+    "Sto-SIGMA  True  0.6 0.4"
 )
 
 for scenario in "${SCENARIOS[@]}"; do

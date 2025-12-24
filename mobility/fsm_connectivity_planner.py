@@ -30,7 +30,7 @@ class FsmConnectivityPlanner:
         self.speed = drone.speed
         
         print(f"SIGMA-Path Initialized. Target Goal: {self.goal_pos}")
-        self.comm_range = 150  # Target communication range for connectivity
+        self.comm_range = 120.0  # Target communication range for connectivity
         
         # Weights for fastest way vs connectivity
         self.w_fast = config.PLANNER_W_FAST
@@ -277,26 +277,26 @@ class FsmConnectivityPlanner:
                     adj[i][j] = max_dist * 100
                     continue
             
-                # --- Link-Aware Gradient Cost (Solution #2) ---
-                # Instead of binary, we use exponential growth: Cost = e^(dist / R_c)
-                # This makes the AI 'prefer' closer relays even if multiple are 'in range'
-                gradient_factor = np.exp(dist / self.comm_range)
+                # --- Goldilocks Spacer Cost v2 (Solution #3) ---
+                # Sweet Spot shifted to 90m for better sparse-network stability
+                d_opt = 90.0  
                 
-                # Cross-Layer Feedback: Incorporate Q-values if available (QGeo)
+                # Soft Parabolic Penalty: (abs(dist - d_opt) / 50)^2
+                # This is much flatter than the previous version
+                spacer_penalty = ((abs(dist - d_opt) / 50.0) ** 2)
+                
+                # Cross-Layer Feedback (Q-Values)
                 q_multiplier = 1.0
                 if hasattr(self.my_drone.routing_protocol, 'q_table'):
-                    # Check if node 'j' represents a drone relay
-                    drone_j_id = j - 1 # Node 0 is self, Node n-1 is goal
+                    drone_j_id = j - 1
                     if 0 <= drone_j_id < self.my_drone.simulator.n_drones:
                         q_val = self.my_drone.routing_protocol.q_table.q_table[drone_j_id].mean()
-                        # Higher Q (closer to 0) = lower penalty. Q values are usually <= 0.
                         q_multiplier = 1.0 + abs(min(q_val, 0)) / 10.0
 
-                conn_penalty = gradient_factor * q_multiplier
+                conn_penalty = spacer_penalty * q_multiplier
                 
-                # Scale the connectivity penalty. 
-                # At 120m (comm_range), gradient_factor is e^1 ~ 2.7. 
-                cost = (self.w_fast * dist) + (self.w_conn * conn_penalty * 500)
+                # Use a lower multiplier (200 instead of 500) to prioritize progress
+                cost = (self.w_fast * dist) + (self.w_conn * conn_penalty * 200)
                 
                 adj[i][j] = cost
 
@@ -378,8 +378,9 @@ class FsmConnectivityPlanner:
 
         step = direction * step_dist
         
-        # --- Proactive Link-Hug Logic (Solution #2) ---
-        # Find nearest relay drone to check 'current' signal health
+        # --- Interference-Aware Spacer Steering v3 (Solution #3) ---
+        d_opt = 110.0 # Push out further to avoid CSMA interference cloud
+        
         nearest_relay = None
         min_relay_dist = float('inf')
         for d in self.my_drone.simulator.drones:
@@ -389,23 +390,30 @@ class FsmConnectivityPlanner:
                     min_relay_dist = d_dist
                     nearest_relay = d
 
-        # If we are getting close to the boundary (80% of comm_range), 
-        # slightly 'nudge' the vector toward the relay to stay in the 'sweet spot'
-        if nearest_relay and min_relay_dist > (self.comm_range * 0.8):
+        if nearest_relay and self.w_conn > 0:
             relay_pos = np.array(nearest_relay.coords)
-            relay_dir = (relay_pos - cur_pos) / min_relay_dist
-            # --- Fair Weighting (Mission-Guaranteed Steering) ---
-            # We ensure that the drone always gives at least 0.5 weight to the Goal
-            # to prevent the 'Death Spiral'. The remaining weight is used for Link-Hugging.
-            w_mission = max(self.w_fast, 0.5)
-            w_safety = self.w_conn
+            error = min_relay_dist - d_opt
             
-            combined_vector = (direction * w_mission) + (relay_dir * w_safety)
-            nudge_direction = combined_vector / np.linalg.norm(combined_vector)
-            step = nudge_direction * step_dist
+            # Larger dead zone but stronger redirection
+            if abs(error) > 10:
+                vec_to_relay = (relay_pos - cur_pos) / min_relay_dist
+                # PUSH is now slightly stronger than PULL to favor interference avoidance
+                correction_multiplier = 1.0 if error > 0 else 1.5
+                spacer_dir = vec_to_relay * error * 0.01 * correction_multiplier
+                
+                # Blend (Keeping mission high for progress)
+                w_mission = max(self.w_fast, 0.7)
+                w_safety = min(self.w_conn, 0.3)
+                
+                combined_vector = (direction * w_mission) + (spacer_dir * w_safety)
+                norm = np.linalg.norm(combined_vector)
+                if norm > 0:
+                    nudge_direction = combined_vector / norm
+                    if np.dot(nudge_direction, direction) > 0:
+                        step = nudge_direction * step_dist
 
-        # IF connectivity is extremely poor (beyond sensing)
-        if min_relay_dist > config.SENSING_RANGE and self.w_conn > 0.5:
+        # IF connectivity is extremely poor (Disconnected)
+        if min_relay_dist > self.comm_range * 1.5 and self.w_conn > 0.5:
              logger.info(f"At time: {self.env.now} (us) ---- UAV: {self.my_drone.identifier} EXTREME CONNECTIVITY LOSS. Entering RECOVERY.")
              self.state = "RECOVERY"
              self.last_connected_pos = cur_pos.tolist()

@@ -7,17 +7,18 @@ def get_random_start_point_3d(sim_seed):
     start_positions = []
     for i in range(config.NUMBER_OF_DRONES):
         if i == 9:
-            # Overwrite drone 9 with mission-specific coordinates
+            # Drone 9 (Scout) starts in the Upper-Right Triangle (Playground)
             coords = list(map(float, config.MISSION_START.split(',')))
             start_positions.append(tuple(coords))
             continue
             
         random.seed(sim_seed + i)
-        position_x = random.uniform(1, config.MAP_LENGTH - 1)
-        position_y = random.uniform(1, config.MAP_WIDTH - 1)
-        position_z = random.uniform(1, config.MAP_HEIGHT - 1)
+        # FANET RELAYS: Randomly generated within Lower-Left Triangle (x + y <= 500)
+        x = random.uniform(0, config.MAP_LENGTH)
+        y = random.uniform(0, config.MAP_WIDTH - x)
+        z = random.uniform(1, config.MAP_HEIGHT - 1)
 
-        start_positions.append(tuple([position_x, position_y, position_z]))
+        start_positions.append(tuple([x, y, z]))
 
     return start_positions
 
