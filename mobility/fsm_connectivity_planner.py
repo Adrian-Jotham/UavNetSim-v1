@@ -277,12 +277,23 @@ class FsmConnectivityPlanner:
                     adj[i][j] = max_dist * 100
                     continue
             
-                # --- Goldilocks Spacer Cost v2 (Solution #3) ---
-                # Sweet Spot shifted to 90m for better sparse-network stability
-                d_opt = 90.0  
+                # --- Congestion-Aware Spacer Cost (Solution #4) ---
+                # 1. Neighbor Density Check (Congestion Tax)
+                # Count how many neighbors are within 150m of the target node 'j'
+                neighbor_count = 0
+                if j > 0 and j < n - 1: # If 'j' is a relay drone
+                     relay_coords = nodes[j]
+                     for k in range(1, n - 1): # Check against other relays
+                         if k != j:
+                             if euclidean_distance_3d(relay_coords, nodes[k]) < 150.0:
+                                 neighbor_count += 1
                 
-                # Soft Parabolic Penalty: (abs(dist - d_opt) / 50)^2
-                # This is much flatter than the previous version
+                # Congestion Multiplier: 1.0 (Lonely) to 3.0 (Crowded)
+                congestion_multiplier = 1.0 + (neighbor_count * 0.5)
+
+                d_opt = 110.0 # Target 110m 
+                
+                # Parabolic Spacer Penalty
                 spacer_penalty = ((abs(dist - d_opt) / 50.0) ** 2)
                 
                 # Cross-Layer Feedback (Q-Values)
@@ -293,9 +304,10 @@ class FsmConnectivityPlanner:
                         q_val = self.my_drone.routing_protocol.q_table.q_table[drone_j_id].mean()
                         q_multiplier = 1.0 + abs(min(q_val, 0)) / 10.0
 
-                conn_penalty = spacer_penalty * q_multiplier
+                # Final Connected Cost: Spacer + Congestion + Q-Value
+                conn_penalty = spacer_penalty * congestion_multiplier * q_multiplier
                 
-                # Use a lower multiplier (200 instead of 500) to prioritize progress
+                # Adjusted Macro Weight
                 cost = (self.w_fast * dist) + (self.w_conn * conn_penalty * 200)
                 
                 adj[i][j] = cost
@@ -378,39 +390,61 @@ class FsmConnectivityPlanner:
 
         step = direction * step_dist
         
-        # --- Interference-Aware Spacer Steering v3 (Solution #3) ---
-        d_opt = 110.0 # Push out further to avoid CSMA interference cloud
+        # --- Repulsive Field Steering (Solution #4) ---
+        # Instead of just "Nearest Relay", we sum the vectors of ALL nearby drones
+        # to create a "Pressure Field" that pushes us away from clusters.
         
-        nearest_relay = None
-        min_relay_dist = float('inf')
+        repulsive_force = np.array([0.0, 0.0, 0.0])
+        attractive_force = np.array([0.0, 0.0, 0.0])
+        min_relay_dist = float('inf') # Needed for recovery check
+        
+        d_opt = 110.0
+        
         for d in self.my_drone.simulator.drones:
             if d.identifier != self.my_drone.identifier:
-                d_dist = euclidean_distance_3d(cur_pos, d.coords)
+                d_coord = np.array(d.coords)
+                d_dist = np.linalg.norm(d_coord - cur_pos)
+                
                 if d_dist < min_relay_dist:
                     min_relay_dist = d_dist
-                    nearest_relay = d
+                
+                # Case 1: Too Close (Interference) -> PUSH
+                if d_dist < 100.0:
+                    try:
+                        push_dir = (cur_pos - d_coord) / d_dist
+                    except RuntimeWarning:
+                        push_dir = np.array([0.0,0.0,0.0])
+                        
+                    # Strength grows as we get closer
+                    strength = (100.0 - d_dist) / 100.0 
+                    repulsive_force += push_dir * strength
+                
+                # Case 2: In Range but drifting -> PULL (Only from the designated target if known, or nearest)
+                # For micro-steering, we generally want to be pulled by the 'Structure' of the swarm
+                elif d_dist < 150.0 and d_dist > 120.0:
+                    pull_dir = (d_coord - cur_pos) / d_dist
+                    attractive_force += pull_dir * 0.5 # Weak pull to keep in range
 
-        if nearest_relay and self.w_conn > 0:
-            relay_pos = np.array(nearest_relay.coords)
-            error = min_relay_dist - d_opt
+        # Combine Forces
+        # We only apply steering if we are actually near drones
+        total_steering = repulsive_force + attractive_force
+        norm_steering = np.linalg.norm(total_steering)
+        
+        if norm_steering > 0.1 and self.w_conn > 0:
+            steering_dir = total_steering / norm_steering
             
-            # Larger dead zone but stronger redirection
-            if abs(error) > 10:
-                vec_to_relay = (relay_pos - cur_pos) / min_relay_dist
-                # PUSH is now slightly stronger than PULL to favor interference avoidance
-                correction_multiplier = 1.0 if error > 0 else 1.5
-                spacer_dir = vec_to_relay * error * 0.01 * correction_multiplier
-                
-                # Blend (Keeping mission high for progress)
-                w_mission = max(self.w_fast, 0.7)
-                w_safety = min(self.w_conn, 0.3)
-                
-                combined_vector = (direction * w_mission) + (spacer_dir * w_safety)
-                norm = np.linalg.norm(combined_vector)
-                if norm > 0:
-                    nudge_direction = combined_vector / norm
-                    if np.dot(nudge_direction, direction) > 0:
-                        step = nudge_direction * step_dist
+            # Blend with Mission (Mission is Dominant)
+            w_mission = max(self.w_fast, 0.7)
+            w_safety = min(self.w_conn, 0.3)
+            
+            combined_vector = (direction * w_mission) + (steering_dir * w_safety)
+            final_norm = np.linalg.norm(combined_vector)
+            
+            if final_norm > 0:
+                nudge_direction = combined_vector / final_norm
+                # Forward Progress Check (Don't fly backward)
+                if np.dot(nudge_direction, direction) > -0.2: 
+                    step = nudge_direction * step_dist
 
         # IF connectivity is extremely poor (Disconnected)
         if min_relay_dist > self.comm_range * 1.5 and self.w_conn > 0.5:

@@ -11,22 +11,14 @@ echo "=========================================================="
 echo "STARTING RESEARCH BATCH: SEED $SEED"
 echo "=========================================================="
 
-# Triangular Mission Generator with 200m Min Distance
-# Triangle Playground: x + y > 500
+# Mission Generator with 200m Min Distance Constraint
 while true; do
-    # Point 1
     RAND_X1=$(( ( RANDOM % 480 ) + 10 ))
-    Y_MIN1=$(( 500 - RAND_X1 ))
-    Y_RANGE1=$(( 500 - Y_MIN1 ))
-    RAND_Y1=$(( ( RANDOM % (Y_RANGE1 + 1) ) + Y_MIN1 ))
-    
-    # Point 2
+    RAND_Y1=$(( ( RANDOM % 480 ) + 10 ))
     RAND_X2=$(( ( RANDOM % 480 ) + 10 ))
-    Y_MIN2=$(( 500 - RAND_X2 ))
-    Y_RANGE2=$(( 500 - Y_MIN2 ))
-    RAND_Y2=$(( ( RANDOM % (Y_RANGE2 + 1) ) + Y_MIN2 ))
+    RAND_Y2=$(( ( RANDOM % 480 ) + 10 ))
     
-    # Distance Check
+    # Distance Check (DX^2 + DY^2 >= 200^2)
     DX=$(( RAND_X2 - RAND_X1 ))
     DY=$(( RAND_Y2 - RAND_Y1 ))
     DIST_SQ=$(( DX*DX + DY*DY ))
@@ -49,8 +41,11 @@ echo "----------------------------------------------------------"
 
 # Scenario Matrix: [Name] [STOCHASTIC_RELAYS] [W_FAST] [W_CONN]
 SCENARIOS=(
-    "Sto-Greedy True  1.0 0.0"
-    "Sto-SIGMA  True  0.6 0.4"
+    "Sto-Greedy-0.0 True  1.0 0.0"
+    "Sto-SIGMA-0.1  True  0.9 0.1"
+    "Sto-SIGMA-0.2  True  0.8 0.2"
+    "Sto-SIGMA-0.3  True  0.7 0.3"
+    "Sto-SIGMA-0.4  True  0.6 0.4"
 )
 
 for scenario in "${SCENARIOS[@]}"; do

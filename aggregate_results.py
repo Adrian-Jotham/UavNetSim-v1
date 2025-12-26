@@ -47,68 +47,76 @@ def aggregate_results():
             continue
             
         # Determine scenario from directory name
-        # Format: logs/paper_study_SEED_TIMESTAMP_SCENARIO
         folder_name = os.path.basename(d)
+        # Match the suffix after the timestamp (e.g., Sto-SIGMA-0.4)
+        # Format: paper_study_SEED_TIMESTAMP_SCENARIO_NAME
+        # We need to be careful. The timestamp is index 3.
+        # But some folders might be paper_study_SEED_TIMESTAMP_Sto_SIGMA_0.4 (split via _)
         parts = folder_name.split('_')
-        if len(parts) < 5: continue
         
-        scenario = parts[-1] # e.g., Sto-Greedy or Sto-SIGMA
+        # Proper strategy: Find 'Sto-Greedy' or 'Sto-SIGMA' in the name
+        start_idx = -1
+        for i, part in enumerate(parts):
+            if 'Sto-' in part:
+               start_idx = i
+               break
+        
+        if start_idx == -1: 
+            # Fallback
+            scenario_name = "_".join(parts[4:])
+        else:
+            scenario_name = "_".join(parts[start_idx:])
+
+        # Consolidate legacy names
+        if scenario_name == "Sto-Greedy":
+            scenario_name = "Sto-Greedy-0.0"
+        elif scenario_name == 'Sto-SIGMA':
+            scenario_name = "Sto-SIGMA-0.4"
+        elif scenario_name == 'Sto-SIGMA':
+            scenario_name = "Sto-SIGMA-0.4"
         
         metrics = parse_summary(summary_file)
         if metrics:
             metrics['Seed'] = parts[2]
-            results[scenario].append(metrics)
+            results[scenario_name].append(metrics)
 
     if not results:
         print("No results found to aggregate.")
         return
 
-    # Average the metrics for each scenario
-    summary_table = {}
-    
     all_metrics = ['PDR', 'Latency', 'Throughput', 'ConnRatio', 'RelayProximity', 'PathEfficiency', 'TotalDistance', 'ConnectionDrops']
     
-    print("\n" + "="*80)
-    print(f"{'Metric':<25} | {'Greedy (Avg)':<15} | {'SIGMA (Avg)':<15} | {'Delta':<10}")
-    print("-" * 80)
+    print("\n" + "="*120)
+    print(f"{'Metric':<25} | ", end="")
     
-    # We want to specifically compare Greedy vs SIGMA
-    # Extract categories
-    greedy_runs = results.get('Sto-Greedy', [])
-    sigma_run_key = 'Sto-SIGMA' if 'Sto-SIGMA' in results else None
-    # Flexible catch for other names if changed
-    if not sigma_run_key:
-        for k in results.keys():
-            if 'SIGMA' in k:
-                sigma_run_key = k
-                break
-                
-    sigma_runs = results.get(sigma_run_key, [])
+    sorted_scenarios = sorted(results.keys())
+    for sc in sorted_scenarios:
+        print(f"{sc:<18} | ", end="")
+    print("\n" + "-"*120)
     
     for m in all_metrics:
-        g_vals = [r[m] for r in greedy_runs if m in r]
-        s_vals = [r[m] for r in sigma_runs if m in r]
+        print(f"{m:<25} | ", end="")
         
-        g_avg = sum(g_vals) / len(g_vals) if g_vals else 0
-        s_avg = sum(s_vals) / len(s_vals) if s_vals else 0
-        delta = s_avg - g_avg
-        
-        # Formatting
-        unit = ""
-        if m in ['PDR', 'ConnRatio']: unit = "%"
-        elif m == 'Latency': unit = "ms"
-        elif m == 'Throughput': unit = "Kbps"
-        elif m in ['RelayProximity', 'TotalDistance']: unit = "m"
-        
-        g_str = f"{g_avg:.2f}{unit}"
-        s_str = f"{s_avg:.2f}{unit}"
-        d_str = f"{delta:+.2f}"
-        
-        print(f"{m:<25} | {g_str:<15} | {s_str:<15} | {d_str:<10}")
+        for sc in sorted_scenarios:
+            runs = results[sc]
+            vals = [r[m] for r in runs if m in r]
+            avg = sum(vals) / len(vals) if vals else 0
+            
+            unit = ""
+            if m in ['PDR', 'ConnRatio']: unit = "%"
+            elif m == 'Latency': unit = "ms"
+            elif m == 'Throughput': unit = "Kbps"
+            elif m in ['RelayProximity', 'TotalDistance']: unit = "m"
+            
+            val_str = f"{avg:.2f}{unit}"
+            print(f"{val_str:<18} | ", end="")
+        print("")
 
-    print("="*80)
-    print(f"Total Seeds Processed: {len(greedy_runs)} Greedy, {len(sigma_runs)} SIGMA")
-    print("="*80 + "\n")
+    print("="*120)
+    print("Sample Counts:")
+    for sc in sorted_scenarios:
+        print(f"  {sc}: {len(results[sc])} runs")
+    print("="*120 + "\n")
 
 if __name__ == "__main__":
     aggregate_results()
