@@ -46,10 +46,10 @@ The study was conducted using a high-fidelity Discrete Event Simulator (DES) wit
 | **Update Interval** | 0.2s (200ms) | Frequency of path re-planning |
 
 #### Purpose of this Setup
-The simulation environment is designed as a **Geometric Stress Test**. By utilizing randomized mission geometry with a **minimum distance constraint (200m)**, we force the mission drone to traverse potentially disconnected regions of the 500x500m field.
+The simulation environment is designed as a **Geometric Stress Test**. By utilizing randomized mission geometry with a **minimum distance constraint (200m)** across the entire operational field, we force the mission drone to traverse potentially fragmented regions of the 500x500m map.
 
-*   **The Goal**: To test if the SIGMA-Path planner possesses "Geometric Intelligence"—the ability to recognize that the shortest distance may be a "Signal Blackout" and proactively detour to stay within the 120m SINR-reception bubble of the dynamic relay swarm.
-*   **Interference Mitigation**: The setup validates the "Spacer" logic, ensuring the drone avoids dense relay clusters that would otherwise degrade performance through CSMA/CA contention.
+*   **The Goal**: To test if the SIGMA-Path planner possesses "Geometric Intelligence"—the ability to recognize that the straight-line shortest distance may be a "Signal Blackout" and proactively detour to stay within the 120m SINR-reception bubble of the dynamic relay swarm.
+*   **Uniform Sparsity**: By spreading relays across the entire map, we create an unpredictable environment where connectivity is not guaranteed. The setup validates the "Spacer" logic, ensuring the drone avoids dense relay clusters (preventing CSMA/CA contention) while seeking out "Connectivity Bridges."
 
 ### 2.4 FSM Architecture & Operational Logic
 The SIGMA-Path planner is structured as a **Reactive Finite State Machine**. Each state represents a specific "Tactical Phase" of the mission.
@@ -79,7 +79,7 @@ The SIGMA-Path planner is structured as a **Reactive Finite State Machine**. Eac
 ---
 
 ## 3. Aggregated Performance Results
-We conducted a **7-Seed Batch Study** comparing Greedy vs. SIGMA in this triangular environment.
+We conducted a **7-Seed Batch Study** comparing Greedy vs. SIGMA in this complex randomized environment.
 
 ### 3.1 Explanation of Performance Metrics
 To quantify the trade-off between mobility and network health, we utilize the following metrics:

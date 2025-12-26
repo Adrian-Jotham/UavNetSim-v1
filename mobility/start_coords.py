@@ -13,9 +13,9 @@ def get_random_start_point_3d(sim_seed):
             continue
             
         random.seed(sim_seed + i)
-        # FANET RELAYS: Randomly generated within Lower-Left Triangle (x + y <= 500)
+        # FANET RELAYS: Unified random generation across the entire map
         x = random.uniform(0, config.MAP_LENGTH)
-        y = random.uniform(0, config.MAP_WIDTH - x)
+        y = random.uniform(0, config.MAP_WIDTH)
         z = random.uniform(1, config.MAP_HEIGHT - 1)
 
         start_positions.append(tuple([x, y, z]))
